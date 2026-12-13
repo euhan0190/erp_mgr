@@ -13,4 +13,8 @@
 | 7 | `07-implement/` | 구현 | `erpmgr/`, `claude-plugin/`, `tools/`, `tests/`, `desktop/`, `docs/test-report.md` |
 
 ## 실행
-`07-implement/README.md` 참고. 배포본: `07-implement\desktop\dist\erpmgr\erpmgr.exe`
+- **배포본(바로 실행)**: `release/erpmgr-desktop-1.0.0.zip` 을 받아 압축을 풀고 `erpmgr\erpmgr.exe` 실행
+  (Windows 10/11, 파이썬 설치 불필요. 이 PC 에 Claude Code 가 설치·로그인되어 있어야 Claude 기능 사용)
+- 직접 빌드: `07-implement` 에서 `powershell -ExecutionPolicy Bypass -File desktop\build.ps1`
+  → `07-implement\desktop\dist\erpmgr\erpmgr.exe` 생성(빌드 결과물 폴더는 git 에 올리지 않음)
+- 자세한 사용법: `07-implement/README.md`

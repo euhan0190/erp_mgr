@@ -3,7 +3,8 @@
 > 최종 갱신: 2026-12-13 (구현 기준 v1.0.0)
 
 ## 실행
-- 배포본: `desktop\dist\erpmgr\erpmgr.exe` (폴더째 배포, zip: `desktop\dist\erpmgr-desktop-1.0.0.zip`)
+- 배포본: 저장소의 `release/erpmgr-desktop-1.0.0.zip` → 압축 해제 → `erpmgr\erpmgr.exe`
+- 직접 빌드하면 `desktop\dist\erpmgr\erpmgr.exe` 와 zip 이 생긴다(이 폴더는 git 제외)
 - 개발: `python -m venv .venv && .venv\Scripts\pip install -r requirements-dev.txt` → `.venv\Scripts\python -m erpmgr`
 - 빌드: `powershell -ExecutionPolicy Bypass -File desktop\build.ps1` (카탈로그 재생성 → 테스트 → exe → 플러그인 exe → selftest → zip)
 - 테스트: `.venv\Scripts\python -m pytest -q tests`
