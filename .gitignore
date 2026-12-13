@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+07-implement/desktop/build/
+07-implement/desktop/dist/
+07-implement/desktop/cache/
+07-implement/data/
+*.log

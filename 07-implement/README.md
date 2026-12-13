@@ -1,0 +1,22 @@
+# 07. Implement — erpmgr
+
+> 최종 갱신: 2026-12-13 (구현 기준 v1.0.0)
+
+## 실행
+- 배포본: `desktop\dist\erpmgr\erpmgr.exe` (폴더째 배포, zip: `desktop\dist\erpmgr-desktop-1.0.0.zip`)
+- 개발: `python -m venv .venv && .venv\Scripts\pip install -r requirements-dev.txt` → `.venv\Scripts\python -m erpmgr`
+- 빌드: `powershell -ExecutionPolicy Bypass -File desktop\build.ps1` (카탈로그 재생성 → 테스트 → exe → 플러그인 exe → selftest → zip)
+- 테스트: `.venv\Scripts\python -m pytest -q tests`
+
+## 사용
+| 화면 | 방법 |
+|---|---|
+| 로그인 | ERP 서버 선택(⚙ 로 추가) → ERP 아이디·비밀번호 → (2단계 인증 코드) |
+| 왼쪽 권한 | 권한(Responsibility) 선택 = Claude 의 범위. 메뉴 옆 숫자 = 조회 API / 저장 API 수. 메뉴 클릭 → 입력창에 메뉴 문맥 |
+| 오른쪽 Claude | 요청 입력(Enter). 도구 호출 단계가 접힌 카드로 보이고, 조회 결과는 미니 표 + '결과 영역에 표로 보기' |
+| 가운데 결과 | Claude 가 만든 HTML 이 바로 뜸. 이전 결과·↗ 열기(브라우저)·⤓ 저장. '호출 이력' 탭 |
+| Claude 저장 | 왼쪽 아래: 꺼짐 / 확인 후(승인 카드) / 자동 |
+| 플러그인 | 상단 '플러그인' → 설치. 이후 Claude Code 터미널에서도 `erpmgr` 도구 사용(erpmgr 실행·로그인 상태 필요) |
+
+## ERP 가 바뀌면
+`python tools\gen_catalog.py [hcm 백엔드 java 루트]` → `erpmgr\catalog\catalog.json` 갱신(빌드 스크립트가 자동으로 함).

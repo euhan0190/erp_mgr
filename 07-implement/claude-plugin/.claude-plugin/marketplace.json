@@ -1,0 +1,12 @@
+{
+  "name": "erpmgr-local",
+  "owner": { "name": "erpmgr" },
+  "description": "erpmgr(SigmaERP 관리 프로그램) 로컬 플러그인",
+  "plugins": [
+    {
+      "name": "erpmgr",
+      "source": "./erpmgr",
+      "description": "로그인한 ERP 사용자의 권한 안에서 SigmaERP 데이터 조회·저장, 결과를 HTML 로 표시"
+    }
+  ]
+}

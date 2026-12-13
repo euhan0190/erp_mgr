@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="erpmgr-token" content="__ERPMGR_TOKEN__">
+<title>erpmgr — SigmaERP 관리</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+
+<!-- ============ 로그인 ============ -->
+<section id="login" class="login hidden">
+  <div class="login-card">
+    <div class="brand"><span class="logo">e</span><div><b>erpmgr</b><small>SigmaERP 관리 · Claude</small></div></div>
+    <form id="loginForm" autocomplete="on">
+      <label>ERP 서버
+        <div class="row">
+          <select id="lgServer"></select>
+          <button type="button" class="ghost" id="btnServers" title="서버 관리">⚙</button>
+        </div>
+      </label>
+      <label>아이디<input id="lgId" autocomplete="username" required></label>
+      <label>비밀번호<input id="lgPw" type="password" autocomplete="current-password" required></label>
+      <button class="primary wide" id="btnLogin">로그인</button>
+    </form>
+    <form id="mfaForm" class="hidden">
+      <p class="hint">2단계 인증: 인증 앱의 6자리 코드를 입력하세요.</p>
+      <label>인증 코드<input id="lgMfa" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+      <div class="row"><button type="button" class="ghost" id="btnMfaBack">처음으로</button><button class="primary" id="btnMfa">확인</button></div>
+    </form>
+    <p id="lgErr" class="err"></p>
+    <p class="foot">ERP 웹과 같은 계정으로 로그인합니다. 비밀번호는 저장하지 않습니다.</p>
+  </div>
+</section>
+
+<!-- ============ 메인 ============ -->
+<section id="app" class="app hidden">
+  <header class="top">
+    <div class="brand sm"><span class="logo">e</span><b>erpmgr</b></div>
+    <span id="topServer" class="chip"></span>
+    <span class="grow"></span>
+    <button class="ghost" id="btnPlugin">플러그인</button>
+    <span id="topUser" class="user"></span>
+    <button class="ghost" id="btnLogout">로그아웃</button>
+  </header>
+
+  <aside class="side">
+    <div class="me">
+      <div class="avatar" id="meAvatar"></div>
+      <div><b id="meName"></b><small id="meCompany"></small></div>
+    </div>
+    <label class="field">권한(Responsibility)
+      <select id="respSel"></select>
+    </label>
+    <div class="facts">
+      <div><span>허용 법인</span><b id="meCorps"></b></div>
+      <div><span>모드</span><b id="meMode"></b></div>
+    </div>
+    <div class="side-head"><span>사용 가능한 메뉴</span><input id="menuFilter" placeholder="메뉴 검색"></div>
+    <div id="menuTree" class="tree"></div>
+    <div class="write-mode">
+      <span>Claude 저장</span>
+      <div class="seg" id="writeSeg">
+        <button data-v="off">꺼짐</button><button data-v="confirm">확인 후</button><button data-v="auto">자동</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="center">
+    <div class="tabs">
+      <button class="tab on" data-tab="result">결과</button>
+      <button class="tab" data-tab="history">호출 이력</button>
+      <span class="grow"></span>
+      <select id="reportSel" title="이전 결과"></select>
+      <button class="ghost" id="btnOpenReport" title="브라우저로 열기">↗ 열기</button>
+      <button class="ghost" id="btnSaveReport" title="HTML 저장">⤓ 저장</button>
+    </div>
+    <div class="pane" id="paneResult">
+      <iframe id="reportFrame" sandbox="allow-scripts" title="결과"></iframe>
+      <div id="reportEmpty" class="empty">
+        <h2>무엇을 볼까요?</h2>
+        <p>오른쪽 Claude 에게 요청하면 현재 권한 안에서 ERP 데이터를 조회해 이곳에 표·차트로 보여 줍니다.</p>
+        <div class="samples" id="samples"></div>
+      </div>
+    </div>
+    <div class="pane hidden" id="paneHistory">
+      <div class="hist-bar"><select id="histActor"><option value="">전체</option><option value="claude">Claude</option><option value="user">사용자</option></select>
+        <button class="ghost" id="btnHistReload">새로고침</button></div>
+      <div class="hist-wrap"><table class="grid" id="histTable"></table></div>
+    </div>
+  </main>
+
+  <aside class="chat">
+    <div class="chat-head">
+      <b>Claude</b><small id="chatStatus"></small><span class="grow"></span>
+      <button class="ghost" id="btnNewChat" title="새 대화">＋ 새 대화</button>
+    </div>
+    <div id="chatLog" class="chat-log"></div>
+    <form id="chatForm" class="chat-input">
+      <textarea id="chatText" rows="3" placeholder="예) 영업부 재직자 목록을 직급별로 보여줘 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea>
+      <div class="row">
+        <span class="hint" id="chatHint"></span><span class="grow"></span>
+        <button type="button" class="ghost hidden" id="btnStop">중지</button>
+        <button class="primary" id="btnSend">보내기</button>
+      </div>
+    </form>
+  </aside>
+</section>
+
+<!-- ============ 저장 승인 ============ -->
+<div id="approval" class="modal hidden">
+  <div class="modal-card warn">
+    <h3>Claude 저장 요청 승인</h3>
+    <div id="apBody"></div>
+    <div class="row end">
+      <span class="hint" id="apLeft"></span><span class="grow"></span>
+      <button class="ghost" id="apReject">거부</button>
+      <button class="danger" id="apApprove">저장 승인</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 서버 관리 ============ -->
+<div id="serversDlg" class="modal hidden">
+  <div class="modal-card">
+    <h3>ERP 서버</h3>
+    <table class="grid" id="srvTable"></table>
+    <form id="srvForm" class="srv-form">
+      <input type="hidden" id="srvId">
+      <input id="srvName" placeholder="이름 (예: SigmaERP 개발)" required>
+      <input id="srvUrl" placeholder="주소 (예: https://erp.ptec.kr)" required>
+      <label class="chk"><input type="checkbox" id="srvProd"> 운영</label>
+      <button class="primary">저장</button>
+    </form>
+    <div class="row end"><button class="ghost" id="srvClose">닫기</button></div>
+  </div>
+</div>
+
+<!-- ============ 플러그인 ============ -->
+<div id="pluginDlg" class="modal hidden">
+  <div class="modal-card">
+    <h3>Claude 연동</h3>
+    <div id="plStatus" class="pl-status">확인 중…</div>
+    <p class="hint">화면 오른쪽 대화 패널은 이 PC 의 Claude Code 로그인으로 동작합니다(플러그인 설치 없이 사용 가능).
+      Claude Code 터미널·Claude Desktop 에서도 쓰려면 플러그인을 설치하세요. erpmgr 가 실행 중이고 로그인되어 있어야 합니다.</p>
+    <pre class="code">claude plugin marketplace add "<span id="plDir"></span>"
+claude plugin install erpmgr@erpmgr-local</pre>
+    <label class="field">모델(비우면 기본)<input id="plModel" placeholder="예: claude-sonnet-5-5"></label>
+    <div class="row end">
+      <button class="ghost" id="plClose">닫기</button>
+      <button class="ghost" id="plSave">모델 저장</button>
+      <button class="primary" id="plInstall">플러그인 설치</button>
+    </div>
+    <pre id="plOut" class="code hidden"></pre>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

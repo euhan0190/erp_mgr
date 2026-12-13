@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "erpmgr": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/erpmgr-mcp.exe",
+      "args": []
+    }
+  }
+}
