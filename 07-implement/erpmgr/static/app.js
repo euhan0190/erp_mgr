@@ -99,7 +99,7 @@ function enterApp(sess) {
   S.sess = sess;
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
   renderSession();
-  refreshReports(true);
+  refreshReports(true).then(loadWindows);
   claudeStatusLine();
 }
 function renderSession() {
@@ -185,46 +185,124 @@ $$(".tab").forEach(t => t.onclick = () => {
   $("#paneHistory").classList.toggle("hidden", t.dataset.tab !== "history");
   if (t.dataset.tab === "history") loadHistory();
 });
+/* 결과 '창': 결과가 생길 때마다 지금 창 아래에 쌓는다. '＋ 새 창'을 누르면 빈 창에서 다시 시작한다.
+   창 목록은 서버 설정(result_windows)에 저장 → 다시 실행해도 이어진다. */
+S.win = {current: null, items: []}; S.html = {};
+const curWin = () => S.win.items.find(w => w.id === S.win.current);
+function saveWindows() { api("PUT", "/settings", {result_windows: S.win}).catch(() => {}); }
+function makeWindow() {
+  const w = {id: "w" + Date.now().toString(36), created: Date.now() / 1000, reports: []};
+  S.win.items.push(w); S.win.items = S.win.items.slice(-50); S.win.current = w.id; return w;
+}
+function newWindow() {
+  const c = curWin();
+  if (!(c && !c.reports.length)) makeWindow();          // 지금 창이 비어 있으면 그대로 쓴다
+  saveWindows(); renderWindow(); renderWinSel();
+  $$(".tab")[0].click();
+  toast("새 창을 열었습니다. 이후 결과는 이 창에 쌓입니다.");
+}
+$("#btnNewWin").onclick = newWindow;
+async function loadWindows() {
+  try { const st = await api("GET", "/settings"); S.win = st.result_windows || {current: null, items: []}; } catch {}
+  if (!curWin()) makeWindow();
+  renderWindow(); renderWinSel();
+}
+const reportMeta = id => S.reports.find(r => r.id === id);
+const fmtTime = sec => { const t = new Date(sec * 1000); return `${t.toLocaleDateString()} ${t.toLocaleTimeString().slice(0, -3)}`; };
+function winLabel(w, i) {
+  const first = w.reports.length ? (reportMeta(w.reports[0]) || {}).title || "" : "비어 있음";
+  return `창 ${i + 1} · ${fmtTime(w.created)} · ${first}${w.reports.length > 1 ? ` 외 ${w.reports.length - 1}건` : ""}`;
+}
+function renderWinSel() {
+  const sel = $("#winSel");
+  const wins = S.win.items.map((w, i) => ({w, i})).reverse();
+  const html = `<optgroup label="결과 창 (${wins.length})">` + wins.map(({w, i}) =>
+      `<option value="win:${esc(w.id)}">${w.id === S.win.current ? "▶ " : ""}${esc(winLabel(w, i))}</option>`).join("") + "</optgroup>" +
+    `<optgroup label="이전 결과 — 고르면 지금 창에 추가">` + S.reports.slice(0, 50).map(r =>
+      `<option value="rep:${esc(r.id)}">${fmtTime(r.created)} · ${esc(r.title)}</option>`).join("") + "</optgroup>";
+  if (html !== S.winSelHtml) { S.winSelHtml = html; sel.innerHTML = html; }   // 그대로면 다시 그리지 않는다(펼친 목록이 닫히지 않게)
+  sel.value = "win:" + S.win.current;
+}
+$("#winSel").addEventListener("change", e => {
+  const k = e.target.value.slice(0, 3), id = e.target.value.slice(4);
+  if (k === "win") { S.win.current = id; saveWindows(); renderWindow(); renderWinSel(); }
+  else if (k === "rep") { addToWindow(id); }
+});
 async function refreshReports(initial) {
   let d; try { d = await api("GET", "/reports"); } catch { return; }
   S.reports = d.items;
-  const sel = $("#reportSel");
-  sel.innerHTML = `<option value="">이전 결과 (${d.items.length})</option>` + d.items.map(r => {
-    const t = new Date(r.created * 1000);
-    return `<option value="${esc(r.id)}">${t.toLocaleDateString()} ${t.toLocaleTimeString().slice(0, -3)} · ${esc(r.title)}</option>`;
-  }).join("");
-  if (S.reportId) sel.value = S.reportId;
   const lid = d.latest && d.latest.id;
-  if (initial) { S.latestSeen = lid; return; }
-  if (lid && lid !== S.latestSeen) { S.latestSeen = lid; showReport(lid); }   // 새 결과가 생기면 바로 띄운다
+  if (initial) { S.latestSeen = lid; renderWinSel(); return; }
+  if (lid && lid !== S.latestSeen) { S.latestSeen = lid; addToWindow(lid); }   // 새 결과 → 지금 창 아래에 쌓기
+  else renderWinSel();
 }
-async function showReport(id) {
-  if (!id) return;
+async function fetchReport(id) {
+  if (S.html[id] != null) return S.html[id];
   const r = await fetch("/api/reports/" + encodeURIComponent(id), {headers: {"X-Erpmgr-Token": TOKEN}});
-  if (!r.ok) return toast("결과를 불러오지 못했습니다.", true);
-  S.reportId = id; S.reportHtml = await r.text();
-  $("#reportFrame").srcdoc = S.reportHtml;
-  $("#reportEmpty").classList.add("hidden");
-  $("#reportSel").value = id;
-  $$(".tab")[0].click();
+  if (!r.ok) return null;
+  return (S.html[id] = await r.text());
 }
-$("#reportSel").addEventListener("change", e => e.target.value && showReport(e.target.value));
-$("#btnOpenReport").onclick = async () => {
-  const r = S.reports.find(x => x.id === S.reportId);
-  if (!r) return toast("열 결과가 없습니다.");
-  if (window.pywebview) { await window.pywebview.api.open_path(r.file); }
-  else window.open("about:blank").document.write(S.reportHtml);
-};
-$("#btnSaveReport").onclick = async () => {
-  if (!S.reportHtml) return toast("저장할 결과가 없습니다.");
-  const name = (S.reportId || "erpmgr") + ".html";
+/* sandbox iframe(다른 출처)은 높이를 직접 못 읽으므로, 문서 안에서 높이를 알려 주게 한다 */
+const SIZER = `<script>(function(){var l=0;function s(){var h=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);if(h!==l){l=h;parent.postMessage({erpmgrH:h},"*");}}addEventListener("load",s);try{new ResizeObserver(s).observe(document.documentElement);}catch(e){}setTimeout(s,200);setTimeout(s,1000);})();<\/script>`;
+window.addEventListener("message", e => {
+  if (!e.data || typeof e.data.erpmgrH !== "number") return;
+  const f = $$("#reportStack iframe").find(x => x.contentWindow === e.source);
+  if (!f) return;
+  const h = Math.min(Math.max(Math.ceil(e.data.erpmgrH), 120), 20000);
+  if (h !== f.clientHeight) f.style.height = h + "px";    // 100% 높이 문서는 같은 값이 와서 더 늘지 않는다
+});
+function blockEl(id) {
+  const m = reportMeta(id) || {title: id, created: Date.now() / 1000};
+  const el = document.createElement("div"); el.className = "rblock"; el.dataset.id = id;
+  el.innerHTML = `<div class="rhead"><b>${esc(m.title)}</b><small>${fmtTime(m.created)}</small><span class="grow"></span>
+    <button class="ghost" data-a="open" title="브라우저로 열기">↗ 열기</button><button class="ghost" data-a="save" title="HTML 저장">⤓ 저장</button>
+    <button class="ghost" data-a="del" title="이 창에서 빼기">✕</button></div>
+    <iframe sandbox="allow-scripts" title="${esc(m.title)}"></iframe>`;
+  fetchReport(id).then(h => {
+    if (h == null) { $("iframe", el).outerHTML = `<p class="hint pad">결과 파일을 찾지 못했습니다(오래되어 정리되었을 수 있습니다).</p>`; return; }
+    $("iframe", el).srcdoc = /<\/body>/i.test(h) ? h.replace(/<\/body>(?![\s\S]*<\/body>)/i, SIZER + "</body>") : h + SIZER;
+  });
+  $("[data-a=open]", el).onclick = () => openReport(id);
+  $("[data-a=save]", el).onclick = () => saveReport(id);
+  $("[data-a=del]", el).onclick = () => {
+    const w = curWin(); w.reports = w.reports.filter(x => x !== id);
+    el.parentNode.removeChild(el); saveWindows(); renderWinSel(); updEmpty();
+  };
+  return el;
+}
+function updEmpty() { $("#reportEmpty").classList.toggle("hidden", !!(curWin() && curWin().reports.length)); }
+function renderWindow() {
+  const st = $("#reportStack"); st.innerHTML = "";
+  for (const id of (curWin() || {reports: []}).reports) st.appendChild(blockEl(id));
+  updEmpty(); setTimeout(() => { st.scrollTop = st.scrollHeight; }, 300);
+}
+function addToWindow(id) {
+  if (!id) return;
+  const w = curWin() || makeWindow();
+  $$(".tab")[0].click();
+  const st = $("#reportStack");
+  let el = $$(".rblock", st).find(x => x.dataset.id === id);
+  if (!el) { w.reports.push(id); el = blockEl(id); st.appendChild(el); saveWindows(); }
+  updEmpty(); renderWinSel();
+  setTimeout(() => el.scrollIntoView({behavior: "smooth", block: "start"}), 60);
+}
+const showReport = addToWindow;
+async function openReport(id) {
+  const r = reportMeta(id);
+  if (window.pywebview && r) return window.pywebview.api.open_path(r.file);
+  const h = await fetchReport(id); if (h == null) return toast("열 결과가 없습니다.");
+  window.open("about:blank").document.write(h);
+}
+async function saveReport(id) {
+  const h = await fetchReport(id); if (h == null) return toast("저장할 결과가 없습니다.");
+  const name = id + ".html";
   if (window.pywebview) {
-    const b64 = btoa(unescape(encodeURIComponent(S.reportHtml)));
+    const b64 = btoa(unescape(encodeURIComponent(h)));
     const p = await window.pywebview.api.save_file(name, b64); if (p) toast("저장했습니다: " + p);
   } else {
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([S.reportHtml], {type: "text/html"})); a.download = name; a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([h], {type: "text/html"})); a.download = name; a.click();
   }
-};
+}
 setInterval(() => { if (S.sess) refreshReports(false); }, 2000);
 
 /* ================= 호출 이력 ================= */
@@ -424,13 +502,23 @@ $("#btnPlugin").onclick = async () => {
   $("#plStatus").textContent = "확인 중…";
   try {
     const [st, cfg] = await Promise.all([api("GET", "/claude/status"), api("GET", "/settings")]);
-    $("#plDir").textContent = st.plugin_dir; $("#plModel").value = cfg.claude_model || "";
+    $("#plDir").textContent = st.plugin_dir; fillModels(cfg.claude_models || [], cfg.claude_model || "");
     $("#plStatus").innerHTML = `Claude Code: ${st.claude ? "✅ " + esc(st.version || st.claude) : "❌ 없음 — <code>npm i -g @anthropic-ai/claude-code</code> 또는 claude.ai/code 에서 설치 후 터미널에서 <code>claude</code> 로그인"}<br>
       플러그인: ${st.plugin_installed ? "✅ 설치됨" : st.plugin_installed === false ? "미설치" : "알 수 없음"} · MCP 서버: ${st.mcp ? "✅" : "❌"}`;
   } catch (e) { $("#plStatus").textContent = e.message; }
 };
+function fillModels(list, cur) {
+  const opts = list.slice();
+  if (cur && !opts.some(m => m.id === cur)) opts.push({id: cur, name: cur + " (이전에 입력한 값)"});
+  $("#plModel").innerHTML = opts.map(m => `<option value="${esc(m.id)}">${esc(m.name)}${m.id ? " — " + esc(m.id) : ""}</option>`).join("");
+  $("#plModel").value = cur;
+}
 $("#plClose").onclick = () => $("#pluginDlg").classList.add("hidden");
-$("#plSave").onclick = async () => { await api("PUT", "/settings", {claude_model: $("#plModel").value}); toast("모델을 저장했습니다."); };
+$("#plSave").onclick = async () => {
+  try { await api("PUT", "/settings", {claude_model: $("#plModel").value});
+    toast("모델을 저장했습니다: " + $("#plModel").selectedOptions[0].textContent + " — 다음 요청부터 적용됩니다."); }
+  catch (e) { toast(e.message, true); }
+};
 $("#plInstall").onclick = async () => {
   $("#plInstall").disabled = true; $("#plOut").classList.remove("hidden"); $("#plOut").textContent = "설치 중…";
   try { const r = await api("POST", "/claude/install");
@@ -440,9 +528,23 @@ $("#plInstall").onclick = async () => {
   finally { $("#plInstall").disabled = false; }
 };
 
+/* ================= 테마 ================= */
+const darkMq = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme(t) {
+  S.theme = t; $("#themeSel").value = t;
+  document.documentElement.dataset.theme = t === "system" ? (darkMq.matches ? "dark" : "light") : t;
+  try { localStorage.setItem("erpmgr.theme", t); } catch {}
+}
+darkMq.addEventListener("change", () => S.theme === "system" && applyTheme("system"));
+$("#themeSel").addEventListener("change", async e => {
+  applyTheme(e.target.value);
+  try { await api("PUT", "/settings", {theme: e.target.value}); } catch (err) { toast(err.message, true); }
+});
+
 /* ================= 시작 ================= */
 (async () => {
   resetChat();
+  api("GET", "/settings").then(st => applyTheme(st.theme || "light")).catch(() => {});
   try { enterApp(await api("GET", "/session")); }
   catch { showLogin(); }
 })();

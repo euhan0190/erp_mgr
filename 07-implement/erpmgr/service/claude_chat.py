@@ -274,6 +274,16 @@ def stop(rid: str) -> dict:
     return {"ok": True}
 
 
+# 화면 '모델' 목록(LOV). 빈 값 = Claude Code 기본 모델. 목록에 없는 이름은 '직접 입력'으로 넣는다.
+MODELS = [
+    {"id": "", "name": "기본 (Claude Code 설정)"},
+    {"id": "claude-opus-5-5", "name": "Claude Opus 5.5"},
+    {"id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"},
+    {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5"},
+    {"id": "claude-fable-5-2", "name": "Claude Fable 5.2"},
+]
+
+
 def set_model(model: str) -> dict:
     m = (model or "").strip()
     if m and not all(c.isalnum() or c in "-._[]" for c in m):

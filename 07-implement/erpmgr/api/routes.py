@@ -2,6 +2,8 @@
 
 화면(static)과 erpmgr MCP 서버가 같은 API 를 쓴다. MCP 쪽은 actor=claude 로 부른다(/api/mcp/*).
 """
+import re
+
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
@@ -141,12 +143,31 @@ class SettingsIn(BaseModel):
     claude_write: str | None = None
     claude_model: str | None = None
     claude_path: str | None = None
+    theme: str | None = None                    # 화면 테마: light·dark·system
+    result_windows: dict | None = None          # 결과 '창' 목록 {"current": id, "items": [{id, created, reports:[...]}]}
+
+
+THEMES = ("light", "dark", "system")
+MAX_WINDOWS = 50
+MAX_WINDOW_REPORTS = 100
 
 
 @api.get("/settings")
 def get_settings():
     return {"claude_write": gateway.write_mode(), "claude_model": st.get_setting("claude_model", ""),
-            "claude_path": st.get_setting("claude_path", "")}
+            "claude_path": st.get_setting("claude_path", ""), "claude_models": claude_chat.MODELS, "theme": st.get_setting("theme", "light"),
+            "result_windows": st.get_setting("result_windows", {"current": None, "items": []})}
+
+
+def _clean_windows(w: dict) -> dict:
+    items = []
+    for it in (w.get("items") or [])[-MAX_WINDOWS:]:
+        if not isinstance(it, dict) or not isinstance(it.get("id"), str):
+            continue
+        reps = [r for r in (it.get("reports") or []) if isinstance(r, str) and re.fullmatch(r"[\w가-힣-]+", r)]
+        items.append({"id": it["id"][:40], "created": float(it.get("created") or 0), "reports": reps[-MAX_WINDOW_REPORTS:]})
+    cur = w.get("current")
+    return {"current": cur if any(i["id"] == cur for i in items) else (items[-1]["id"] if items else None), "items": items}
 
 
 @api.put("/settings")
@@ -159,6 +180,12 @@ def put_settings(b: SettingsIn):
         claude_chat.set_model(b.claude_model)
     if b.claude_path is not None:
         st.set_setting("claude_path", b.claude_path.strip())
+    if b.theme is not None:
+        if b.theme not in THEMES:
+            raise ValidationError("theme 은 light·dark·system 중 하나입니다.")
+        st.set_setting("theme", b.theme)
+    if b.result_windows is not None:
+        st.set_setting("result_windows", _clean_windows(b.result_windows))
     return get_settings()
 
 
@@ -207,7 +234,7 @@ def approvals_decide(aid: str, b: DecideIn):
 # ---------------------------------------------------------------- 결과 보고서(HTML)
 @api.get("/reports")
 def reports_list():
-    return {"items": reports.list_reports(), "latest": reports.latest()}
+    return {"items": reports.list_reports(300), "latest": reports.latest()}
 
 
 @api.get("/reports/{rid}", response_class=HTMLResponse)

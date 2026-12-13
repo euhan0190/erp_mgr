@@ -112,3 +112,19 @@ def test_logout(app_client, erp):
     app_client.post("/api/logout")
     assert not erp.logged_in
     assert app_client.get("/api/session").status_code == 401
+
+
+def test_ui_settings_theme_windows_models(app_client):
+    d = app_client.get("/api/settings").json()
+    assert d["theme"] == "light" and d["result_windows"] == {"current": None, "items": []}
+    assert d["claude_models"][0]["id"] == "" and any(m["id"].startswith("claude-") for m in d["claude_models"])
+
+    assert app_client.put("/api/settings", json={"theme": "dark"}).json()["theme"] == "dark"
+    assert app_client.put("/api/settings", json={"theme": "pink"}).status_code == 400
+
+    w = {"current": "w2", "items": [{"id": "w1", "created": 1, "reports": ["20261213-1-a"]},
+                                    {"id": "w2", "created": 2, "reports": ["ok-1", "../bad", 3]}]}
+    d = app_client.put("/api/settings", json={"result_windows": w}).json()["result_windows"]
+    assert d["current"] == "w2" and d["items"][1]["reports"] == ["ok-1"]          # 경로 문자 등 잘못된 ID 는 버림
+    d = app_client.put("/api/settings", json={"result_windows": {"current": "zz", "items": w["items"]}}).json()
+    assert d["result_windows"]["current"] == "w2"                                   # 없는 창 → 마지막 창
